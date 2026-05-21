@@ -1,0 +1,6 @@
+{
+  "name": "vdesk Virtual Desktop",
+  "description": "A fully polished, highly customizable Xfce-inspired desktop-like Linux environment in the browser with pre-installed applications, fully functional terminal, local file explorer, Mousepad editor, Minesweeper, and a server-side Gemini AI companion.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
