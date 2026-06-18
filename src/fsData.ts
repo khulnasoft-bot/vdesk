@@ -36,7 +36,66 @@ export const INITIAL_FILESYSTEM: FileSystem = {
       { name: "Downloads", type: "directory" },
       { name: "Pictures", type: "directory" },
       { name: "Projects", type: "directory" },
+      { name: ".config", type: "directory" },
+      { name: ".local", type: "directory" },
+      { name: ".cache", type: "directory" },
     ],
+  },
+  "/home/user/.config": {
+    items: [
+      { name: "vdesk", type: "directory" },
+      { name: "xfce4", type: "directory" }
+    ],
+  },
+  "/home/user/.config/vdesk": {
+    items: [
+      { name: "vdesk.conf", type: "file", content: "# vdesk configuration\n\n[desktop]\nwallpaper=Xfce Deep Cobalt\nlayout=classic\n\n[xdg]\nbase_dir_supported=true", mimeType: "text/plain", size: 90 }
+    ],
+  },
+  "/home/user/.config/xfce4": {
+    items: [
+      { name: "panel", type: "directory" },
+      { name: "xfconf", type: "directory" }
+    ],
+  },
+  "/home/user/.config/xfce4/panel": {
+    items: [
+      { name: "launcher-5", type: "directory" }
+    ],
+  },
+  "/home/user/.config/xfce4/panel/launcher-5": {
+    items: [
+      { name: "123456789.desktop", type: "file", content: "[Desktop Entry]\nVersion=1.0\nType=Application\nName=Custom Script\nComment=Runs my custom command\nExec=/home/user/bin/my-custom-script.sh\nIcon=/home/user/pictures/icons/custom-logo.png\nTerminal=false\nStartupNotify=false", mimeType: "text/plain", size: 215 }
+    ],
+  },
+  "/home/user/.config/xfce4/xfconf": {
+    items: [
+      { name: "xfce-perchannel-xml", type: "directory" }
+    ],
+  },
+  "/home/user/.config/xfce4/xfconf/xfce-perchannel-xml": {
+    items: [
+      { name: "xfce4-panel.xml", type: "file", content: "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<channel name=\"xfce4-panel\" version=\"1.0\">\n  <property name=\"panels\" type=\"array\">\n    <value type=\"int\" value=\"1\"/>\n  </property>\n  <property name=\"panel-1\" type=\"empty\">\n    <property name=\"position\" type=\"string\" value=\"p=6;x=0;y=0\"/>\n    <property name=\"plugin-ids\" type=\"array\">\n      <value type=\"int\" value=\"1\"/> <!-- Whisker Menu -->\n      <value type=\"int\" value=\"2\"/> <!-- Custom Launcher -->\n    </property>\n  </property>\n</channel>", mimeType: "text/xml", size: 480 }
+    ],
+  },
+  "/home/user/.local": {
+    items: [
+      { name: "share", type: "directory" },
+      { name: "state", type: "directory" },
+      { name: "bin", type: "directory" },
+    ],
+  },
+  "/home/user/.local/share": {
+    items: [],
+  },
+  "/home/user/.local/state": {
+    items: [],
+  },
+  "/home/user/.local/bin": {
+    items: [],
+  },
+  "/home/user/.cache": {
+    items: [],
   },
   "/home/user/Desktop": {
     items: [

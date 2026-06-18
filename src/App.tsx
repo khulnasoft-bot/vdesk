@@ -25,9 +25,12 @@ import {
   LogOut,
   AppWindow,
   Sun,
+  Bell,
+  LayoutGrid,
+  StickyNote
 } from "lucide-react";
 
-import { AppId, DesktopApp, DesktopWindow, DesktopSettings, FileSystem, VdeskTheme } from "./types";
+import { AppId, DesktopApp, DesktopWindow, DesktopSettings, FileSystem, VdeskTheme, DesktopWidget, DesktopNotification } from "./types";
 import { INITIAL_FILESYSTEM, DESKTOP_WALLPAPERS } from "./fsData";
 
 // Individual Desktop App Components
@@ -40,6 +43,11 @@ import SettingsApp from "./components/SettingsApp";
 import TaskManagerApp from "./components/TaskManagerApp";
 import AssistantApp from "./components/AssistantApp";
 import WhiskerMenu from "./components/WhiskerMenu";
+import GlobalSearch from "./components/GlobalSearch";
+import DesktopWidgets from "./components/DesktopWidgets";
+import NotificationCenter from "./components/NotificationCenter";
+import MediaPlayerApp from "./components/MediaPlayerApp";
+import AltTabSwitcher from "./components/AltTabSwitcher";
 
 const ALL_APPS: DesktopApp[] = [
   { id: "terminal", name: "Xfce Terminal", category: "System", shortDesc: "Powerful bash-sim command terminal with AI", icon: "terminal" },
@@ -50,33 +58,156 @@ const ALL_APPS: DesktopApp[] = [
   { id: "minesweeper", name: "Xfce Games: Minesweeper", category: "Games", shortDesc: "Standard offline logic tile-sweeping game", icon: "gamepad" },
   { id: "settings", name: "Settings Manager", category: "Settings", shortDesc: "Fine-tune workspace panel scales, wallpapers, themes", icon: "settings" },
   { id: "taskmanager", name: "TaskManager Diagnostic", category: "System", shortDesc: "Monitor CPU, virtual RAM overhead & running threads", icon: "taskmanager" },
+  { id: "mediaplayer", name: "Media Player", category: "Multimedia", shortDesc: "Play audio tracks with visualizer & playlist", icon: "music" },
 ];
 
 export default function App() {
-  const [fileSystem, setFileSystem] = useState<FileSystem>(INITIAL_FILESYSTEM);
+  const [fileSystem, setFileSystem] = useState<FileSystem>(() => {
+    try {
+      const stored = localStorage.getItem("vdesk_fs");
+      return stored ? JSON.parse(stored) : INITIAL_FILESYSTEM;
+    } catch (e) {
+      console.error("Failed to load file system from localStorage:", e);
+      return INITIAL_FILESYSTEM;
+    }
+  });
   const [currentPath, setCurrentPath] = useState("/home/user");
   const [windows, setWindows] = useState<DesktopWindow[]>([]);
-  const [settings, setSettings] = useState<DesktopSettings>({
-    wallpaper: "linear-gradient(to top, #020617, #0f172a, #064e3b, #047857)",
-    theme: "xfce-dark",
-    panelPosition: "bottom",
-    panelOpacity: 0.9,
-    activeWorkspace: 0,
-    workspacesCount: 4,
-    volume: 50,
-    brightness: 80,
+  const [settings, setSettings] = useState<DesktopSettings>(() => {
+    const defaultSettings: DesktopSettings = {
+      wallpaper: "linear-gradient(to top, #020617, #0f172a, #064e3b, #047857)",
+      theme: "xfce-dark",
+      panelPosition: "bottom",
+      panelOpacity: 0.9,
+      activeWorkspace: 0,
+      workspacesCount: 4,
+      volume: 50,
+      brightness: 80,
+    };
+    try {
+      const stored = localStorage.getItem("vdesk_settings");
+      return stored ? { ...defaultSettings, ...JSON.parse(stored) } : defaultSettings;
+    } catch (e) {
+      console.error("Failed to load settings from localStorage:", e);
+      return defaultSettings;
+    }
   });
 
   const [isWhiskerOpen, setIsWhiskerOpen] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
+  const [contextMenu, setContextMenu] = useState<{ x: number, y: number } | null>(null);
   const [activeZIndex, setActiveZIndex] = useState(10);
   const [currentDate, setCurrentDate] = useState(new Date());
+  const [snapPreview, setSnapPreview] = useState<'left' | 'right' | 'top' | null>(null);
+
+  const [widgets, setWidgets] = useState<DesktopWidget[]>(() => {
+    try {
+      const stored = localStorage.getItem("vdesk_widgets");
+      if (stored) return JSON.parse(stored);
+    } catch (e) {
+      console.error(e);
+    }
+    // Default widgets for new users
+    return [
+      { id: "clock-init", type: "clock", x: window.innerWidth > 800 ? window.innerWidth - 240 : 40, y: 60 },
+      { id: "system-init", type: "system", x: window.innerWidth > 800 ? window.innerWidth - 280 : 40, y: 280 },
+    ];
+  });
+
+  const [notifications, setNotifications] = useState<DesktopNotification[]>([]);
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+
+  const addNotification = (title: string, message: string, type: DesktopNotification['type'] = 'info') => {
+    setNotifications(prev => [{
+      id: `notif-${Date.now()}`,
+      title,
+      message,
+      type,
+      timestamp: new Date().toISOString(),
+      read: false
+    }, ...prev]);
+  };
+
+  // Initial welcome notification
+  useEffect(() => {
+    addNotification("System Ready", "Welcome to VDesk! Your virtual desktop environment is loaded and ready.", "success");
+  }, []);
+
+  // Global Search Shortcut
+  useEffect(() => {
+    const handleGlobalSearchShortcut = (e: KeyboardEvent) => {
+      if (((e.metaKey || e.ctrlKey) && e.key === "k") || (e.ctrlKey && e.code === "Space")) {
+        e.preventDefault();
+        setIsSearchOpen(prev => !prev);
+      }
+    };
+    window.addEventListener("keydown", handleGlobalSearchShortcut);
+    return () => window.removeEventListener("keydown", handleGlobalSearchShortcut);
+  }, []);
 
   // Clock Update Interval
   useEffect(() => {
     const t = setInterval(() => setCurrentDate(new Date()), 1000);
     return () => clearInterval(t);
   }, []);
+
+  // Sync fileSystem changes to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem("vdesk_fs", JSON.stringify(fileSystem));
+    } catch (e) {
+      console.error("Failed to save file system to localStorage:", e);
+    }
+  }, [fileSystem]);
+
+  // Sync settings changes to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem("vdesk_settings", JSON.stringify(settings));
+    } catch (e) {
+      console.error("Failed to save settings to localStorage:", e);
+    }
+  }, [settings]);
+
+  // Sync widgets changes to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem("vdesk_widgets", JSON.stringify(widgets));
+    } catch (e) {
+      console.error("Failed to save widgets to localStorage:", e);
+    }
+  }, [widgets]);
+
+  const resetSystem = () => {
+    try {
+      localStorage.removeItem("vdesk_fs");
+      localStorage.removeItem("vdesk_settings");
+      localStorage.removeItem("vdesk_widgets");
+    } catch (e) {
+      console.error("Failed to clear localStorage on system reset:", e);
+    }
+    setFileSystem(INITIAL_FILESYSTEM);
+    const defaultSettings: DesktopSettings = {
+      wallpaper: "linear-gradient(to top, #020617, #0f172a, #064e3b, #047857)",
+      theme: "xfce-dark",
+      panelPosition: "bottom",
+      panelOpacity: 0.9,
+      activeWorkspace: 0,
+      workspacesCount: 4,
+      volume: 50,
+      brightness: 80,
+    };
+    setSettings(defaultSettings);
+    setCurrentPath("/home/user");
+    setWindows([]);
+    setWidgets([
+      { id: "clock-init", type: "clock", x: window.innerWidth > 800 ? window.innerWidth - 240 : 40, y: 60 },
+      { id: "system-init", type: "system", x: window.innerWidth > 800 ? window.innerWidth - 280 : 40, y: 280 },
+    ]);
+    setIsWhiskerOpen(false);
+    setShowCalendar(false);
+  };
 
   // Bring Clicked Window to front
   const bringToFront = (windowId: string) => {
@@ -87,6 +218,16 @@ export default function App() {
       );
       return next;
     });
+  };
+
+  const handleContextMenu = (e: React.MouseEvent) => {
+    if ((e.target as HTMLElement).closest(".desktop-window, .taskbar-panel")) return; // Don't override window or panel context menus
+    e.preventDefault();
+    setContextMenu({ x: e.clientX, y: e.clientY });
+  };
+
+  const hideContextMenu = () => {
+    if (contextMenu) setContextMenu(null);
   };
 
   const openApp = (appId: AppId, params?: any) => {
@@ -160,9 +301,26 @@ export default function App() {
     const initialX = win.x;
     const initialY = win.y;
 
+    let currentSnap: 'left' | 'right' | 'top' | null = null;
+
     const handleMouseMove = (moveEvent: MouseEvent) => {
       const deltaX = moveEvent.clientX - startX;
       const deltaY = moveEvent.clientY - startY;
+
+      // Determine snap preview
+      const mouseX = moveEvent.clientX;
+      const mouseY = moveEvent.clientY;
+      const screenWidth = window.innerWidth;
+      
+      let newSnap: 'left' | 'right' | 'top' | null = null;
+      if (mouseX <= 20) newSnap = 'left';
+      else if (mouseX >= screenWidth - 20) newSnap = 'right';
+      else if (mouseY <= 20) newSnap = 'top';
+
+      if (newSnap !== currentSnap) {
+        currentSnap = newSnap;
+        setSnapPreview(newSnap);
+      }
 
       setWindows((prev) =>
         prev.map((w) =>
@@ -180,6 +338,30 @@ export default function App() {
     const handleMouseUp = () => {
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("mouseup", handleMouseUp);
+      
+      setSnapPreview(null);
+
+      if (currentSnap) {
+        const screenWidth = window.innerWidth;
+        const panelHeight = 44; // Approx panel height (11 * 4 = 44px)
+        const availableHeight = window.innerHeight - panelHeight;
+        const panelOffset = settings.panelPosition === "top" ? panelHeight : 0;
+
+        setWindows((prev) =>
+          prev.map((w) => {
+            if (w.id === windowId) {
+              if (currentSnap === "left") {
+                return { ...w, x: 0, y: panelOffset, width: screenWidth / 2, height: availableHeight, isMaximized: false };
+              } else if (currentSnap === "right") {
+                return { ...w, x: screenWidth / 2, y: panelOffset, width: screenWidth / 2, height: availableHeight, isMaximized: false };
+              } else if (currentSnap === "top") {
+                return { ...w, isMaximized: true };
+              }
+            }
+            return w;
+          })
+        );
+      }
     };
 
     window.addEventListener("mousemove", handleMouseMove);
@@ -324,7 +506,14 @@ export default function App() {
       case "minesweeper":
         return <MinesweeperApp theme={settings.theme} />;
       case "settings":
-        return <SettingsApp settings={settings} setSettings={setSettings} />;
+        return (
+          <SettingsApp
+            settings={settings}
+            setSettings={setSettings}
+            fileSystem={fileSystem}
+            resetSystem={resetSystem}
+          />
+        );
       case "taskmanager":
         return <TaskManagerApp windows={windows} closeWindow={closeWindow} theme={settings.theme} />;
       case "assistant":
@@ -333,8 +522,13 @@ export default function App() {
             theme={settings.theme}
             fileSystem={fileSystem}
             setFileSystem={setFileSystem}
+            openApp={openApp}
+            addNotification={addNotification}
+            setSettings={setSettings}
           />
         );
+      case "mediaplayer":
+        return <MediaPlayerApp theme={settings.theme} />;
       default:
         return <div className="p-4">App not implemented.</div>;
     }
@@ -364,7 +558,78 @@ export default function App() {
         background: settings.theme === "classic-teal" ? "#008080" : settings.theme === "xfce-dark" ? "#1a1c2c" : settings.wallpaper,
         filter: `brightness(${settings.brightness}%)`,
       }}
+      onContextMenu={handleContextMenu}
+      onClick={hideContextMenu}
     >
+      {/* Context Menu Overlay */}
+      <AnimatePresence>
+        {contextMenu && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.95 }}
+            transition={{ duration: 0.1 }}
+            className={`fixed z-50 w-56 rounded border shadow-2xl py-1 ${activeTheme.windowBorder}`}
+            style={{ left: contextMenu.x, top: contextMenu.y }}
+            onContextMenu={(e) => e.preventDefault()}
+          >
+            <div className="px-3 py-1.5 text-xs text-gray-400 font-bold uppercase tracking-wider mb-1 border-b border-white/10">Workspace</div>
+            <button
+              onClick={() => { openApp("terminal"); hideContextMenu(); }}
+              className="w-full text-left px-4 py-2 text-sm hover:bg-sky-500 hover:text-white flex items-center gap-2"
+              style={{ color: settings.theme === "solarized-light" ? "#073642" : "inherit" }}
+            >
+              <Terminal className="h-4 w-4" /> Open Terminal Here
+            </button>
+            <button
+              onClick={() => { openApp("settings"); hideContextMenu(); }}
+              className="w-full text-left px-4 py-2 text-sm hover:bg-sky-500 hover:text-white flex items-center gap-2"
+              style={{ color: settings.theme === "solarized-light" ? "#073642" : "inherit" }}
+            >
+              <LayoutGrid className="h-4 w-4" /> Change Background
+            </button>
+            <button
+              onClick={() => { openApp("thunar"); hideContextMenu(); }}
+              className="w-full text-left px-4 py-2 text-sm hover:bg-sky-500 hover:text-white flex items-center gap-2"
+              style={{ color: settings.theme === "solarized-light" ? "#073642" : "inherit" }}
+            >
+              <Folder className="h-4 w-4" /> Open File Manager
+            </button>
+            <div className="h-px w-full bg-white/10 my-1"></div>
+            <div className="px-3 py-1 text-[10px] text-gray-400 font-bold uppercase tracking-wider mb-0.5">Add Widget</div>
+            <button
+              onClick={() => { setWidgets(w => [...w, { id: `clock-${Date.now()}`, type: "clock", x: contextMenu.x, y: contextMenu.y }]); hideContextMenu(); }}
+              className="w-full text-left px-4 py-1.5 text-sm hover:bg-sky-500 hover:text-white flex items-center gap-2"
+              style={{ color: settings.theme === "solarized-light" ? "#073642" : "inherit" }}
+            >
+              <Clock className="h-4 w-4" /> Clock Widget
+            </button>
+            <button
+              onClick={() => { setWidgets(w => [...w, { id: `notes-${Date.now()}`, type: "notes", x: contextMenu.x, y: contextMenu.y }]); hideContextMenu(); }}
+              className="w-full text-left px-4 py-1.5 text-sm hover:bg-sky-500 hover:text-white flex items-center gap-2"
+              style={{ color: settings.theme === "solarized-light" ? "#073642" : "inherit" }}
+            >
+              <StickyNote className="h-4 w-4" /> Sticky Note
+            </button>
+            <button
+              onClick={() => { setWidgets(w => [...w, { id: `system-${Date.now()}`, type: "system", x: contextMenu.x, y: contextMenu.y }]); hideContextMenu(); }}
+              className="w-full text-left px-4 py-1.5 text-sm hover:bg-sky-500 hover:text-white flex items-center gap-2"
+              style={{ color: settings.theme === "solarized-light" ? "#073642" : "inherit" }}
+            >
+              <Cpu className="h-4 w-4" /> System Monitor
+            </button>
+            <div className="h-px w-full bg-white/10 my-1"></div>
+            <button
+              onClick={() => hideContextMenu()}
+              className="w-full text-left px-4 py-2 text-sm hover:bg-rose-500 hover:text-white flex items-center gap-2"
+              style={{ color: settings.theme === "solarized-light" ? "#073642" : "inherit" }}
+            >
+              <X className="h-4 w-4" /> Close
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Visual Ambient Glows - Professional Polish Theme */}
       <div className="absolute inset-0 opacity-20 pointer-events-none z-0">
         <div className="absolute top-[-10%] left-[-10%] w-[55%] h-[55%] rounded-full bg-blue-500 blur-[130px]" />
@@ -395,6 +660,9 @@ export default function App() {
             <div className="hidden sm:flex items-center gap-1 bg-slate-950/25 p-0.5 rounded border border-slate-800/30 shrink-0">
               <button onClick={() => openApp("thunar")} className="p-1 px-2 rounded hover:bg-slate-700/20 text-xs flex items-center gap-1">
                 <Folder className="h-3.5 w-3.5 text-amber-500 fill-amber-500/10" /> Files
+              </button>
+              <button onClick={() => setIsSearchOpen(true)} className="p-1 px-2 rounded hover:bg-slate-700/20 text-xs flex items-center gap-1">
+                <Search className="h-3.5 w-3.5 text-slate-300" /> Search
               </button>
               <button onClick={() => openApp("terminal")} className="p-1 px-2 rounded hover:bg-slate-700/20 text-xs flex items-center gap-1">
                 <Terminal className="h-3.5 w-3.5 text-emerald-400" /> Terminal
@@ -469,6 +737,17 @@ export default function App() {
               <Clock className="h-3.5 w-3.5 text-sky-400 animate-pulse" />
               <span className="font-mono text-xs">{currentDate.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
             </button>
+
+            {/* Notification Center Trigger */}
+            <button
+              onClick={() => setIsNotificationsOpen(!isNotificationsOpen)}
+              className={`relative p-1.5 rounded hover:bg-slate-700/20 transition-colors ${isNotificationsOpen ? 'text-sky-400' : 'text-slate-400'}`}
+            >
+              <Bell className="h-4 w-4" />
+              {notifications.some(n => !n.read) && (
+                <span className="absolute top-1 right-1.5 w-2 h-2 bg-rose-500 rounded-full animate-pulse shadow-[0_0_8px_rgba(244,63,94,0.8)]"></span>
+              )}
+            </button>
           </div>
         </header>
       )}
@@ -499,6 +778,26 @@ export default function App() {
             </button>
           ))}
         </div>
+
+        {/* Dynamic Desktop Widgets */}
+        <DesktopWidgets widgets={widgets} setWidgets={setWidgets} theme={settings.theme} />
+
+        {/* Snap Preview Overlay */}
+        <AnimatePresence>
+          {snapPreview && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+              className={`absolute z-30 bg-sky-500/20 border-2 border-sky-400/50 backdrop-blur-sm pointer-events-none rounded-lg ${
+                snapPreview === 'left' ? 'left-0 top-0 bottom-0 w-1/2' :
+                snapPreview === 'right' ? 'right-0 top-0 bottom-0 w-1/2' :
+                'inset-0'
+              }`}
+            />
+          )}
+        </AnimatePresence>
 
         {/* Windows Rendering canvas */}
         <AnimatePresence>
@@ -664,6 +963,32 @@ export default function App() {
             </div>
           )}
         </AnimatePresence>
+        {/* Global Search Overlay */}
+        <GlobalSearch
+          isOpen={isSearchOpen}
+          onClose={() => setIsSearchOpen(false)}
+          apps={ALL_APPS}
+          openApp={openApp}
+          theme={settings.theme}
+        />
+
+        {/* Notification Center */}
+        <NotificationCenter
+          isOpen={isNotificationsOpen}
+          onClose={() => setIsNotificationsOpen(false)}
+          notifications={notifications}
+          setNotifications={setNotifications}
+          theme={settings.theme}
+        />
+
+        {/* Keyboard Task Switcher Overlay (Alt + Tab / q / \) */}
+        <AltTabSwitcher
+          windows={windows}
+          bringToFront={bringToFront}
+          setWindows={setWindows}
+          theme={settings.theme}
+        />
+
       </main>
 
       {/* Panel Bottom layout (default Xfce style) */}

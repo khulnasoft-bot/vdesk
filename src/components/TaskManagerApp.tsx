@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Cpu, HardDrive, Trash2, Shield, Activity, RefreshCw } from "lucide-react";
+import { LineChart, Line, ResponsiveContainer, YAxis } from "recharts";
 import { DesktopWindow, VdeskTheme } from "../types";
 
 interface TaskManagerAppProps {
@@ -62,19 +63,21 @@ export default function TaskManagerApp({ windows, closeWindow, theme }: TaskMana
             />
           </div>
 
-          {/* SVG Sparkline graph layout */}
+          {/* Recharts live chart layout */}
           <div className="h-10 pt-1">
-            <svg viewBox="0 0 100 20" className="w-full h-full text-emerald-500/20 stroke-emerald-500 stroke-[1.5] fill-none">
-              <path
-                d={cpuHistory
-                  .map((val, idx) => {
-                    const x = (idx / (cpuHistory.length - 1)) * 100;
-                    const y = 20 - (val / 100) * 20;
-                    return `${idx === 0 ? "M" : "L"} ${x} ${y}`;
-                  })
-                  .join(" ")}
-              />
-            </svg>
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={cpuHistory.map((val, i) => ({ time: i, cpu: val }))}>
+                <YAxis domain={[0, 100]} hide />
+                <Line 
+                  type="monotone" 
+                  dataKey="cpu" 
+                  stroke="#10b981" 
+                  strokeWidth={2} 
+                  dot={false} 
+                  isAnimationActive={false}
+                />
+              </LineChart>
+            </ResponsiveContainer>
           </div>
         </div>
 
