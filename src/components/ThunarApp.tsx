@@ -439,6 +439,45 @@ export default function ThunarApp({
     // Standard drag initialization
     e.dataTransfer.setData("text/plain", item.name);
     e.dataTransfer.effectAllowed = "move";
+
+    // Create custom visual badge when dragging multiple files
+    if (itemsToDrag.length > 1) {
+      const isSolarizedMode = theme === "solarized-light";
+      const dragBadge = document.createElement("div");
+      dragBadge.id = "vdesk-drag-ghost-badge";
+      dragBadge.style.position = "absolute";
+      dragBadge.style.top = "-1000px";
+      dragBadge.style.left = "-1000px";
+      dragBadge.style.display = "flex";
+      dragBadge.style.alignItems = "center";
+      dragBadge.style.gap = "8px";
+      dragBadge.style.padding = "6px 12px";
+      dragBadge.style.background = isSolarizedMode ? "#eee8d5" : "#0f172a";
+      dragBadge.style.color = isSolarizedMode ? "#268bd2" : "#38bdf8";
+      dragBadge.style.border = isSolarizedMode ? "1.5px solid #268bd2" : "1.5px solid #38bdf8";
+      dragBadge.style.borderRadius = "8px";
+      dragBadge.style.fontSize = "12px";
+      dragBadge.style.fontWeight = "bold";
+      dragBadge.style.fontFamily = "system-ui, sans-serif";
+      dragBadge.style.boxShadow = "0 8px 16px rgba(0, 0, 0, 0.3)";
+      dragBadge.style.pointerEvents = "none";
+      dragBadge.style.zIndex = "99999";
+      
+      dragBadge.innerHTML = `
+        <span style="font-size: 14px;">📁</span>
+        <span>Moving ${itemsToDrag.length} items</span>
+      `;
+      
+      document.body.appendChild(dragBadge);
+      e.dataTransfer.setDragImage(dragBadge, 15, 15);
+      
+      // Clean up after the current execution context (drag image captured)
+      setTimeout(() => {
+        if (dragBadge.parentNode) {
+          dragBadge.parentNode.removeChild(dragBadge);
+        }
+      }, 0);
+    }
   };
 
   const handleDragEnd = () => {
@@ -1124,6 +1163,7 @@ export default function ThunarApp({
                   const isSelected = selectedItems.some((i) => i.name === item.name);
                   const isCut = clipboard && clipboard.action === "cut" && clipboard.sourcePath === currentPath && clipboard.items.some((i) => i.name === item.name);
                   const isItemDragOver = dragOverItem?.name === item.name;
+                  const isCurrentlyDragged = draggedItems.some((i) => i.name === item.name) && draggedSourcePath === currentPath;
                   return (
                     <div
                       key={item.name}
@@ -1157,6 +1197,8 @@ export default function ThunarApp({
                       className={`flex flex-col items-center text-center p-3 rounded cursor-grab active:cursor-grabbing select-none transition-all group ${
                         isCut
                           ? "opacity-35 saturate-50 hover:opacity-50 cursor-not-allowed"
+                          : isCurrentlyDragged
+                          ? "opacity-30 scale-95 border-dashed border-sky-500/40"
                           : isItemDragOver
                           ? "bg-emerald-500/25 border border-emerald-500/50 text-emerald-400 scale-102 shadow-md"
                           : isSelected
@@ -1164,9 +1206,9 @@ export default function ThunarApp({
                           : "hover:bg-slate-800/25 border border-transparent text-slate-300 hover:text-white"
                       }`}
                       style={{
-                        backgroundColor: !isCut && !isItemDragOver && isSelected && isSolarized ? "#eee8d5" : undefined,
-                        color: !isCut && !isItemDragOver && isSelected && isSolarized ? "#268bd2" : isSolarized ? "#586e75" : undefined,
-                        borderColor: !isCut && !isItemDragOver && isSelected && isSolarized ? "#268bd2" : undefined,
+                        backgroundColor: !isCut && !isCurrentlyDragged && !isItemDragOver && isSelected && isSolarized ? "#eee8d5" : undefined,
+                        color: !isCut && !isCurrentlyDragged && !isItemDragOver && isSelected && isSolarized ? "#268bd2" : isSolarized ? "#586e75" : undefined,
+                        borderColor: !isCut && !isCurrentlyDragged && !isItemDragOver && isSelected && isSolarized ? "#268bd2" : undefined,
                       }}
                     >
                       {getFileIcon(item)}
